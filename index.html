@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Advanced Analytics Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+<style>
+body{font-family:Arial,sans-serif;margin:0;background:#0f172a;color:#fff}
+header{padding:15px;background:#111827}
+.container{padding:20px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:15px}
+.card{background:#1e293b;padding:15px;border-radius:12px}
+.panel{background:#1e293b;padding:15px;border-radius:12px;margin-top:15px}
+input,button{padding:10px;border-radius:8px;border:none;margin:5px}
+table{width:100%;border-collapse:collapse}
+th,td{border:1px solid #334155;padding:8px}
+canvas{max-height:350px}
+.drop{border:2px dashed #64748b;padding:30px;text-align:center;border-radius:12px}
+</style>
+</head>
+<body>
+<header><h2>Advanced Analytics Dashboard</h2></header>
+<div class="container">
+<div class="cards">
+<div class="card"><h3>Total Rows</h3><h2 id="rows">0</h2></div>
+<div class="card"><h3>Total Columns</h3><h2 id="cols">0</h2></div>
+<div class="card"><h3>Files Loaded</h3><h2 id="files">0</h2></div>
+</div>
+
+<div class="panel">
+<input type="file" id="fileInput" multiple accept=".csv,.xlsx,.xls">
+<button onclick="exportCSV()">Export CSV</button>
+<button onclick="toggleTheme()">Theme</button>
+<input type="text" id="search" placeholder="Search table...">
+<div class="drop" id="dropZone">Drag & Drop CSV/Excel Files Here</div>
+</div>
+
+<div class="panel"><canvas id="barChart"></canvas></div>
+<div class="panel"><canvas id="pieChart"></canvas></div>
+
+<div class="panel">
+<h3>Data Preview</h3>
+<div style="overflow:auto">
+<table id="table"></table>
+</div>
+</div>
+</div>
+
+<script>
+let mergedData=[];
+let fileCount=0;
+
+const barChart=new Chart(document.getElementById('barChart'),{
+type:'bar',
+data:{labels:[],datasets:[{label:'Records',data:[]}]}
+});
+
+const pieChart=new Chart(document.getElementById('pieChart'),{
+type:'pie',
+data:{labels:['Rows'],datasets:[{data:[1]}]}
+});
+
+function updateDashboard(){
+document.getElementById('rows').innerText=mergedData.length;
+document.getElementById('files').innerText=fileCount;
+
+if(mergedData.length){
+document.getElementById('cols').innerText=Object.keys(mergedData[0]).length;
+
+let table=document.getElementById('table');
+let cols=Object.keys(mergedData[0]);
+
+table.innerHTML='<tr>'+cols.map(c=>'<th>'+c+'</th>').join('')+'</tr>';
+
+mergedData.slice(0,100).forEach(r=>{
+table.innerHTML+='<tr>'+cols.map(c=>'<td>'+(r[c]??'')+'</td>').join('')+'</tr>';
+});
+
+barChart.data.labels=cols.slice(0,10);
+barChart.data.datasets[0].data=cols.slice(0,10).map(()=>mergedData.length);
+barChart.update();
+
+pieChart.data.datasets[0].data=[mergedData.length];
+pieChart.update();
+}
+}
+
+function processData(data){
+mergedData=mergedData.concat(data);
+updateDashboard();
+}
+
+document.getElementById('fileInput').addEventListener('change',e=>{
+[...e.target.files].forEach(readFile);
+});
+
+function readFile(file){
+fileCount++;
+if(file.name.endsWith('.csv')){
+Papa.parse(file,{
+header:true,
+complete:r=>processData(r.data)
+});
+}else{
+const reader=new FileReader();
+reader.onload=e=>{
+const wb=XLSX.read(e.target.result,{type:'binary'});
+const ws=wb.Sheets[wb.SheetNames[0]];
+processData(XLSX.utils.sheet_to_json(ws));
+};
+reader.readAsBinaryString(file);
+}
+}
+
+function exportCSV(){
+if(!mergedData.length) return;
+const csv=Papa.unparse(mergedData);
+const blob=new Blob([csv],{type:'text/csv'});
+const a=document.createElement('a');
+a.href=URL.createObjectURL(blob);
+a.download='export.csv';
+a.click();
+}
+
+document.getElementById('search').addEventListener('keyup',function(){
+let val=this.value.toLowerCase();
+document.querySelectorAll('#table tr').forEach((r,i)=>{
+if(i===0) return;
+r.style.display=r.innerText.toLowerCase().includes(val)?'':'none';
+});
+});
+
+function toggleTheme(){
+document.body.style.background =
+document.body.style.background==='white' ? '#0f172a':'white';
+document.body.style.color =
+document.body.style.color==='black' ? 'white':'black';
+}
+
+const drop=document.getElementById('dropZone');
+drop.ondragover=e=>e.preventDefault();
+drop.ondrop=e=>{
+e.preventDefault();
+[...e.dataTransfer.files].forEach(readFile);
+};
+</script>
+</body>
+</html>
